@@ -18,9 +18,7 @@ class Archive {
 
   // Extracts files from an archive
   Future<void> extract(File archive, Directory outputDir) async {
-    if (!await outputDir.exists()) {
-      await outputDir.create(recursive: true);
-    }
+    await _ensureDirectory(outputDir.absolute.path);
 
     final reader = TarReader(archive.openRead().transform(gzip.decoder));
     while (await reader.moveNext()) {
@@ -49,10 +47,11 @@ class Archive {
   //
   // Consumed from pub.dev this never matters: publishing replaces the package's
   // in-repo symlinks with real directories. Consumed as a git dependency the
-  // symlinks survive, and realm/ios/realm_dart.xcframework points into
-  // realm_dart/binary/, a gitignored build-output tree that does not exist on a
-  // fresh checkout. Creating a file through that dangling link fails with
-  // ENOENT, so materialise the target first.
+  // symlinks survive, and realm/ios/realm_dart.xcframework and
+  // realm/android/src/main/cpp/lib (the Android output directory itself) point
+  // into realm_dart/binary/, a gitignored build-output tree that does not exist
+  // on a fresh checkout. Creating a file or directory through that dangling
+  // link fails with ENOENT, so materialise the target first.
   Future<void> _ensureDirectory(String dirPath) async {
     if (await Directory(dirPath).exists()) return; // follows symlinks
 
