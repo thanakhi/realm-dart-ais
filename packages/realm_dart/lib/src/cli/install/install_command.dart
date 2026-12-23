@@ -72,10 +72,6 @@ class InstallCommand extends Command<void> {
       return;
     }
 
-    if (!await destinationDir.exists()) {
-      await destinationDir.create(recursive: true);
-    }
-
     final destinationFile = File(path.join(Directory.systemTemp.createTempSync('realm-binary-').absolute.path, archiveName));
     if (!await destinationFile.parent.exists()) {
       await destinationFile.parent.create(recursive: true);
