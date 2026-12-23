@@ -27,6 +27,11 @@ jobs:
   # jobs back when someone needs Windows. The generator job below still runs on
   # windows-latest; it does not use the Windows native binary.
 
+  # The two "MacOS Arm" jobs (dart-tests-macos-arm, flutter-tests-macos-arm)
+  # were removed on 2026-12-23: GitHub retired the macos-14 runner they ran on,
+  # and on macos-15 they would repeat dart-tests-macos and flutter-tests-macos
+  # with identical inputs (macos-15 is already an arm64 runner).
+
   build-macos:
     name: Build MacOS
     uses: ./.github/workflows/build-native.yml
@@ -135,7 +140,7 @@ jobs:
           gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" --clobber \
             android.tar.gz ios.tar.gz macos.tar.gz linux.tar.gz SHA256SUMS.txt
 
-  # Dart jobs (no Windows job, see the note at the top of `jobs`)
+  # Dart jobs (no Windows or MacOS Arm job, see the notes at the top of `jobs`)
 
   dart-tests-macos:
     name: Dart Tests MacOS
@@ -147,16 +152,6 @@ jobs:
       runner: macos-15
       arch: arm64
 
-  dart-tests-macos-arm:
-    name: Dart Tests MacOS Arm
-    uses: ./.github/workflows/dart-desktop-tests.yml
-    needs:
-      - build-macos
-    secrets: inherit
-    with:
-      runner: macos-14
-      arch: arm64
-
   dart-tests-linux:
     name: Dart Tests Linux
     uses: ./.github/workflows/dart-desktop-tests.yml
@@ -166,7 +161,7 @@ jobs:
     with:
       runner: ubuntu-latest
 
-  # Flutter jobs (no Windows job, see the note at the top of `jobs`)
+  # Flutter jobs (no Windows or MacOS Arm job, see the notes at the top of `jobs`)
 
   flutter-tests-macos:
     name: Flutter Tests MacOS
@@ -176,16 +171,6 @@ jobs:
     secrets: inherit
     with:
       runner: macos-15
-      arch: arm64
-
-  flutter-tests-macos-arm:
-    name: Flutter Tests MacOS Arm
-    uses: ./.github/workflows/flutter-desktop-tests.yml
-    needs:
-      - build-macos
-    secrets: inherit
-    with:
-      runner: macos-14
       arch: arm64
 
   flutter-tests-linux:
@@ -198,7 +183,7 @@ jobs:
       runner: ubuntu-latest
 
   flutter-tests-ios:
-    runs-on: macos-14
+    runs-on: macos-15 # macos-14 was retired by GitHub; same image as the iOS build job
     name: Flutter Tests iOS
     timeout-minutes: 45
     needs:
@@ -235,7 +220,10 @@ jobs:
         with:
           model: "iPhone SE (3rd generation)"
           os: "iOS"
-          os_version: ">= 14.0"
+          # Stay on the iOS 18 runtimes that go with the image's default Xcode
+          # (16.4). macos-15 also carries iOS 26 runtimes for its Xcode 26
+          # installs, and this action boots the first device that matches.
+          os_version: "^18.0"
 
       - name: Run tests on iOS Simulator
         run: |
@@ -425,7 +413,6 @@ jobs:
     needs:
       - dart-tests-linux
       - dart-tests-macos
-      - dart-tests-macos-arm
       - flutter-tests-linux
       - flutter-tests-macos
       - flutter-tests-ios
