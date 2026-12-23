@@ -1,4 +1,4 @@
 [submodule "packages/realm_dart/src/realm-core"]
 	path = packages/realm_dart/src/realm-core
-	url = https://github.com/realm/realm-core.git
+	url = https://github.com/thanakhi/realm-core-ais.git
 	branch = master
