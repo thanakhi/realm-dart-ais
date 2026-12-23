@@ -21,13 +21,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-windows:
-    name: Build Windows
-    uses: ./.github/workflows/build-native.yml
-    with:
-      runner: windows-latest
-      binary: windows
-      build: '["windows"]'
+  # Windows was removed from this fork's CI on 2026-12-23 (build-windows,
+  # dart-tests-windows, flutter-tests-windows): myAIS only ships iOS and
+  # Android, and the Windows native build was already failing. Bring the three
+  # jobs back when someone needs Windows. The generator job below still runs on
+  # windows-latest; it does not use the Windows native binary.
 
   build-macos:
     name: Build MacOS
@@ -137,16 +135,7 @@ jobs:
           gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" --clobber \
             android.tar.gz ios.tar.gz macos.tar.gz linux.tar.gz SHA256SUMS.txt
 
-  # Dart jobs
-
-  dart-tests-windows:
-    name: Dart Tests Windows
-    uses: ./.github/workflows/dart-desktop-tests.yml
-    needs:
-      - build-windows
-    secrets: inherit
-    with:
-      runner: windows-latest
+  # Dart jobs (no Windows job, see the note at the top of `jobs`)
 
   dart-tests-macos:
     name: Dart Tests MacOS
@@ -177,15 +166,7 @@ jobs:
     with:
       runner: ubuntu-latest
 
-  # Flutter jobs
-  flutter-tests-windows:
-    name: Flutter Tests Windows
-    uses: ./.github/workflows/flutter-desktop-tests.yml
-    needs:
-      - build-windows
-    secrets: inherit
-    with:
-      runner: windows-latest
+  # Flutter jobs (no Windows job, see the note at the top of `jobs`)
 
   flutter-tests-macos:
     name: Flutter Tests MacOS
@@ -445,10 +426,8 @@ jobs:
       - dart-tests-linux
       - dart-tests-macos
       - dart-tests-macos-arm
-      - dart-tests-windows
       - flutter-tests-linux
       - flutter-tests-macos
-      - flutter-tests-windows
       - flutter-tests-ios
       - flutter-tests-android
     runs-on: ubuntu-latest
