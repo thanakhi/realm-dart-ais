@@ -1,456 +1,55 @@
 name: Realm Dart CI
 
+# Trial branch only: every job except the Linux build and the probe below was
+# removed. This file must never be merged.
+
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
   pull_request:
 
 env:
   REALM_CI: true
 
-# The repo's default workflow token is read-only; the test-reporter steps in
-# the reusable test workflows need checks: write to publish their check runs.
 permissions:
   contents: read
-  checks: write
 
 concurrency:
   group: ${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  # Windows was removed from this fork's CI on 2026-12-23 (build-windows,
-  # dart-tests-windows, flutter-tests-windows): myAIS only ships iOS and
-  # Android, and the Windows native build was already failing. Bring the three
-  # jobs back when someone needs Windows. The generator job below still runs on
-  # windows-latest; it does not use the Windows native binary.
-
-  # The two "MacOS Arm" jobs (dart-tests-macos-arm, flutter-tests-macos-arm)
-  # were removed on 2026-12-23: GitHub retired the macos-14 runner they ran on,
-  # and on macos-15 they would repeat dart-tests-macos and flutter-tests-macos
-  # with identical inputs (macos-15 is already an arm64 runner).
-
-  build-macos:
-    name: Build MacOS
-    uses: ./.github/workflows/build-native.yml
-    with:
-      runner: macos-15 # build-native.yml selects Xcode 16.4, which is not installed on newer images
-      binary: macos
-      build: '["macos"]'
-
   build-linux:
     name: Build Linux
     uses: ./.github/workflows/build-native.yml
     with:
-      runner: ubuntu-22.04 # Building on the lowest possible Linux (Ubuntu) version for compatibility
+      runner: ubuntu-22.04
       binary: linux
       build: '["linux"]'
 
-  build-android:
-    name: Build Android
-    uses: ./.github/workflows/build-native.yml
-    with:
-      runner: ubuntu-22.04
-      binary: android
-      build: '["android-x86_64", "android-armeabi-v7a", "android-arm64-v8a"]'
-
-  build-ios:
-    name: Build IOS
-    uses: ./.github/workflows/build-native.yml
-    with:
-      runner: macos-15 # build-native.yml selects Xcode 16.4, which is not installed on newer images
-      binary: ios
-      build: '["ios-device", "ios-simulator"]'
-
-  build-android-combined:
-    name: Build combine Android
-    needs: build-android
-    uses: ./.github/workflows/binary-combine-android.yml
-
-  build-ios-xcframework:
-    name: Build combine iOS
-    needs: build-ios
-    uses: ./.github/workflows/binary-combine-ios.yml
-
-  publish-binaries:
-    name: Publish binaries to GitHub Release
-    if: github.event_name == 'workflow_dispatch'
+  probe-linux:
+    name: Probe Linux (${{ matrix.part }})
     needs:
-      - build-android-combined
-      - build-ios-xcframework
-      - build-macos
       - build-linux
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Fetch combined Android binaries
-        uses: actions/download-artifact@v4
-        with:
-          name: librealm-android
-          path: binaries/android
-
-      - name: Fetch iOS xcframework
-        uses: actions/download-artifact@v4
-        with:
-          name: librealm-ios
-          path: binaries/ios
-
-      - name: Fetch macOS binaries
-        uses: actions/download-artifact@v4
-        with:
-          name: librealm-macos
-          path: binaries/macos
-
-      - name: Fetch Linux binaries
-        uses: actions/download-artifact@v4
-        with:
-          name: librealm-linux
-          path: binaries/linux
-
-      # Asset names must match the archive names expected by
-      # `dart run realm install` (<os>.tar.gz) so the download URL in
-      # install_command.dart can later be repointed at this release.
-      - name: Pack release archives
-        run: |
-          # Entries must be bare relative paths (no leading ./) — the
-          # extractor in realm_dart's install command rejects a ./ entry.
-          for os in android ios macos linux; do
-            (cd "binaries/$os" && tar -czf "$GITHUB_WORKSPACE/$os.tar.gz" -- *)
-          done
-          sha256sum *.tar.gz > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Create or update release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # The release tag must equal the realm_dart package version:
-          # `dart run realm install` builds its download URL from it.
-          VERSION=$(sed -n 's/^version: *//p' packages/realm_dart/pubspec.yaml)
-          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" \
-            --title "realm-dart-ais $VERSION native binaries" \
-            --notes "Native binaries built from source by CI run ${{ github.run_id }} (commit ${{ github.sha }}). Android: arm64-v8a/armeabi-v7a/x86_64, iOS: realm_dart.xcframework (device+simulator), plus macOS universal and Linux x64." \
-            --target "${{ github.sha }}" || true
-          gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" --clobber \
-            android.tar.gz ios.tar.gz macos.tar.gz linux.tar.gz SHA256SUMS.txt
-
-  # Dart jobs (no Windows or MacOS Arm job, see the notes at the top of `jobs`)
-
-  dart-tests-macos:
-    name: Dart Tests MacOS
-    uses: ./.github/workflows/dart-desktop-tests.yml
-    needs:
-      - build-macos
-    secrets: inherit
-    with:
-      runner: macos-15
-      arch: arm64
-
-  dart-tests-linux:
-    name: Dart Tests Linux
-    uses: ./.github/workflows/dart-desktop-tests.yml
-    needs:
-      - build-linux
-    secrets: inherit
-    with:
-      runner: ubuntu-latest
-
-  # Flutter jobs (no Windows or MacOS Arm job, see the notes at the top of `jobs`)
-
-  flutter-tests-macos:
-    name: Flutter Tests MacOS
-    uses: ./.github/workflows/flutter-desktop-tests.yml
-    needs:
-      - build-macos
-    secrets: inherit
-    with:
-      runner: macos-15
-      arch: arm64
-
-  flutter-tests-linux:
-    name: Flutter Tests Linux
-    uses: ./.github/workflows/flutter-desktop-tests.yml
-    needs:
-      - build-linux
-    secrets: inherit
-    with:
-      runner: ubuntu-latest
-
-  flutter-tests-ios:
-    runs-on: macos-15 # macos-14 was retired by GitHub; same image as the iOS build job
-    name: Flutter Tests iOS
-    timeout-minutes: 45
-    needs:
-      - build-ios-xcframework
-    defaults:
-      run:
-        working-directory: packages/realm/tests
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: "recursive"
-
-      - name: Setup runner
-        uses: ./.github/actions/setup-runner
-
-      - name: Bump ulimit
-        run: |
-          ulimit -n
-          ulimit -n 10240
-
-      - name: Enable ccache
-        run: echo "/usr/lib/ccache:/usr/local/opt/ccache/libexec" >> $GITHUB_PATH
-
-      - name: Fetch artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: librealm-ios
-          path: packages/realm_dart/binary/ios
-
-      - name: Launch Simulator
-        uses: futureware-tech/simulator-action@v3
-        with:
-          model: "iPhone SE (3rd generation)"
-          os: "iOS"
-          # Stay on the iOS 18 runtimes that go with the image's default Xcode
-          # (16.4). macos-15 also carries iOS 26 runtimes for its Xcode 26
-          # installs, and this action boots the first device that matches.
-          os_version: "^18.0"
-
-      - name: Run tests on iOS Simulator
-        run: |
-          flutter test integration_test/all_tests.dart \
-            --file-reporter=json:test-results.json \
-            --suppress-analytics
-
-      - name: Publish Test Report
-        uses: dorny/test-reporter@v1.8.0
-        if: success() || failure()
-        with:
-          name: Test Results Flutter iOS
-          path: test-results.json
-          reporter: dart-json
-          only-summary: true
-          working-directory: packages/realm/tests
-
-  flutter-tests-android:
-    runs-on: ubuntu-latest
-    name: Flutter Tests Android
-    timeout-minutes: 45
-    needs:
-      - build-android-combined
-    defaults:
-      run:
-        working-directory: packages/realm/tests
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: "recursive"
-
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: "temurin"
-          java-version: 21
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Fetch artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: librealm-android
-          path: packages/realm_dart/binary/android
-
-      - name: Setup Runner
-        uses: ./.github/actions/setup-runner
-
-      # Hack to free up space on the runner to ensure we have enough diskspace to run the emulator
-      - name: Remove unnecessary files (dotnet, etc.)
-        run: |
-          sudo rm -rf /usr/share/dotnet
-
-      # TODO: Move CI run tests on Android Emulator into device farm https://github.com/realm/realm-dart/issues/691
-      - name: Setup Android Emulator cache
-        uses: actions/cache@v4
-        id: avd-cache
-        with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: avd-31-x86_64_2
-
-      - name: Create Android Emulator and generate snapshot for caching
-        if: ${{ steps.avd-cache.outputs.cache-hit != 'true' }}
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          force-avd-creation: false
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          api-level: 31
-          arch: x86_64
-          script: echo "Generated Emulator snapshot for caching."
-          ndk: 27.0.12077973
-
-      - name: Run tests on Android Emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          force-avd-creation: false
-          disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          api-level: 31
-          arch: x86_64
-          script: cd packages/realm/tests && flutter test integration_test/all_tests.dart --file-reporter=json:test-results.json --suppress-analytics
-          ndk: 27.0.12077973
-
-      - name: Publish Test Report
-        uses: dorny/test-reporter@v1.8.0
-        if: success() || failure()
-        with:
-          name: Test Results Flutter Android
-          path: test-results.json
-          reporter: dart-json
-          only-summary: true
-          working-directory: packages/realm/tests
-
-  # Generator jobs
-
-  generator:
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu, macos, windows]
-    defaults:
-      run:
-        shell: bash
-        working-directory: packages/realm_generator
-
-    runs-on: ${{ matrix.os }}-latest
-    name: Generator Tests
-
-    timeout-minutes: 30
+        part: [single, full]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: "recursive"
+          submodules: false
+
+      - name: Fetch artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: librealm-linux
+          path: packages/realm_dart/binary/linux
 
       - name: Setup Runner
         uses: ./.github/actions/setup-runner
 
-      - name: Delete generated files in realm_dart
-        run: |
-          find . -name "*.g.dart" -delete
-          find . -name "*.realm.dart" -delete
+      - name: Probe
         working-directory: packages/realm_dart
-
-      - name: Run generator in realm_dart
-        run: |
-          dart pub get
-          dart run build_runner build --delete-conflicting-outputs
-        working-directory: packages/realm_dart
-
-      - name: Run generator in realm_dart/example
-        run: |
-          dart pub get
-          dart run build_runner build --delete-conflicting-outputs
-        working-directory: packages/realm_dart/example
-
-      - name: Run generator in realm/example
-        run: |
-          dart pub get
-          dart run build_runner build --delete-conflicting-outputs
-        working-directory: packages/realm/example
-
-      - name: Install LLVM
-        run: sudo apt update && sudo apt-get install -y libclang-dev
-        if: ${{ matrix.os == 'ubuntu' }}
-
-      - name: Run ffigen
-        run: >-
-          dart pub global activate ffigen "<14.0.0" &&
-          dart pub global run ffigen --config ffigen.yaml
-        working-directory: packages/realm_dart/
-
-      - name: Validate there are no uncommitted changes
-        run: |
-          changedFiles=$(git --no-pager diff -w)
-          if [ "$changedFiles" ]; then
-            git --no-pager diff -w
-            exit 1
-          fi
-
-  coverage-finished:
-    needs:
-      - dart-tests-linux
-    runs-on: ubuntu-latest
-    steps:
-      - name: Coveralls Finished
-        id: publish-coverage
-        uses: coverallsapp/github-action@f350da2c033043742f89e8c0b7b5145a1616da6d
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          parallel-finished: true
-
-  slack-on-failure:
-    name: Report failure in main branch
-    needs:
-      - dart-tests-linux
-      - dart-tests-macos
-      - flutter-tests-linux
-      - flutter-tests-macos
-      - flutter-tests-ios
-      - flutter-tests-android
-    runs-on: ubuntu-latest
-    if: always() && github.ref == 'refs/heads/main'
-    steps:
-      # Run this action to set env.WORKFLOW_CONCLUSION
-      - uses: technote-space/workflow-conclusion-action@45ce8e0eb155657ab8ccf346ade734257fd196a5
-
-      - uses: act10ns/slack@ed1309ab9862e57e9e583e51c7889486b9a00b0f
-        if: ${{ github.ref == 'refs/heads/main' && env.WORKFLOW_CONCLUSION == 'FAILURE' }}
-        # Statuses: neutral, success, skipped, cancelled, timed_out, action_required, failure
-        with:
-          status: ${{ env.WORKFLOW_CONCLUSION }}
-          webhook-url: ${{ secrets.SLACK_DART_WEBHOOK }}
-          channel: "#realm-github-dart"
-          message: |
-            *<https://github.com/realm/realm-dart/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}|_{{workflow}}_ run id: ${{ github.run_id }} has status _{{jobStatus}}_ >*
-            <{{refUrl}}|`{{ref}}` - {{description}}>
-            {{#if description}}<{{diffUrl}}|branch: `{{diffRef}}`>{{/if}}
-
-  web-compile:
-    name: Compile for web
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: "recursive"
-
-      - name: Setup Runner
-        uses: ./.github/actions/setup-runner
-
-      - name: Compile to wasm
-        run: flutter build web --wasm -t integration_test/all_tests.dart
-        working-directory: packages/realm/tests/
-
-      - name: Compile to js
-        run: flutter build web -t integration_test/all_tests.dart
-        working-directory: packages/realm/tests/
+        run: bash ../../.github/trial/probe.sh ${{ matrix.part }}
