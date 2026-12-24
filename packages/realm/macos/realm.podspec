@@ -41,7 +41,7 @@ Pod::Spec.new do |s|
   s.description               = <<-DESC
                                     Realm is a mobile database - an alternative to SQLite and key-value stores.
                                  DESC
-  s.homepage                  = 'https://realm.io'
+  s.homepage                  = 'https://github.com/thanakhi/realm-dart-ais'
   s.license                   = { :file => '../LICENSE' }
   s.author                    = { 'Realm' => 'help@realm.io' }
   s.source                    = { :path => '.' }

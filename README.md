@@ -1,3 +1,14 @@
+> [!NOTE]
+> **This is a fork of [realm/realm-dart](https://github.com/realm/realm-dart).** MongoDB has deprecated Realm and no
+> longer develops it, so this fork keeps the SDK buildable without the upstream repositories and CDN. Changes are
+> limited to what that requires; new features are not developed here.
+> - The maintained branch is `community`.
+> - `dart run realm install` downloads the native binaries from this repository's
+>   [Releases](https://github.com/thanakhi/realm-dart-ais/releases).
+> - Realm Core is built from [thanakhi/realm-core-ais](https://github.com/thanakhi/realm-core-ais), branch
+>   [`ais/20.0.1`](https://github.com/thanakhi/realm-core-ais/tree/ais/20.0.1), which downloads its prebuilt
+>   dependencies from that fork's own mirror.
+
 > [!WARNING]
 > We announced the deprecation of Atlas Device Sync + Realm SDKs in September 2024. For more information please see:
 > - [SDK Deprecation](https://www.mongodb.com/docs/atlas/device-sdks/deprecation)
@@ -11,8 +22,6 @@
 </picture>
 
 [![License](https://img.shields.io/badge/License-Apache-blue.svg)](LICENSE)
-[![Realm Dart CI](https://github.com/realm/realm-dart/actions/workflows/ci.yml/badge.svg)](https://github.com/realm/realm-dart/actions/workflows/ci.yml)
-[![Coverage Status](https://coveralls.io/repos/github/realm/realm-dart/badge.svg?branch=main)](https://coveralls.io/github/realm/realm-dart?branch=main)
 
 Realm is a mobile database that runs directly inside phones, tablets or wearables.
 This repository holds the source code for the Realm SDK for Flutter™ and Dart™.

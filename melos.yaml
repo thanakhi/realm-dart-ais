@@ -1,6 +1,6 @@
 name: realm-dart
 
-repository: https://github.com/realm/realm-dart
+repository: https://github.com/thanakhi/realm-dart-ais
 
 ide:
   intellij: # no one uses android studio right?
