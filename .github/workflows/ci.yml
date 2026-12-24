@@ -74,20 +74,115 @@ jobs:
     needs: build-ios
     uses: ./.github/workflows/binary-combine-ios.yml
 
+  # Cuts the GitHub Release that `dart run realm install` downloads from.
+  # It runs only on a manual run of the community branch, and only after every
+  # build and test job of that run has passed. It refuses to run when a release
+  # or a tag for the package version already exists, and it never changes an
+  # existing release or tag: new binaries need a new package version.
   publish-binaries:
     name: Publish binaries to GitHub Release
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/community'
     needs:
       - build-android-combined
       - build-ios-xcframework
       - build-macos
       - build-linux
+      - dart-tests-macos
+      - dart-tests-linux
+      - flutter-tests-macos
+      - flutter-tests-linux
+      - flutter-tests-ios
+      - flutter-tests-android
+      - generator
+      - web-compile
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # The release tag must equal the realm_dart package version:
+      # `dart run realm install` builds its download URL from it. No workflow
+      # stamps the version, so every place that carries it is compared here.
+      - name: Check that every version stamp agrees
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^version: *//p' packages/realm_dart/pubspec.yaml)
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::packages/realm_dart/pubspec.yaml has no plain x.y.z version (found '$VERSION'), refusing to publish."
+            exit 1
+          fi
+          v=$(printf '%s' "$VERSION" | sed 's/\./\\./g') # the version as a regex
+          failed=0
+          expect() { # expect <file> <extended regex of the line that must be there>
+            if ! grep -Eq -- "$2" "$1"; then
+              echo "::error file=$1::$1 is not at version $VERSION (no line matches $2)"
+              failed=1
+            fi
+          }
+          for package in realm realm_common realm_dart realm_generator; do
+            expect "packages/$package/pubspec.yaml" "^version: $v\$"
+          done
+          expect packages/realm/pubspec.yaml "^  realm_dart: \\^$v\$"
+          expect packages/realm_dart/pubspec.yaml "^  realm_common: \\^$v\$"
+          expect packages/realm_dart/pubspec.yaml "^  realm_generator: \\^$v\$"
+          expect packages/realm_generator/pubspec.yaml "^  realm_common: \\^$v\$"
+          expect packages/realm/example/pubspec.yaml "^  realm: \\^$v\$"
+          expect packages/realm_dart/lib/src/handles/native/realm_library.dart "^const libraryVersion = '$v';\$"
+          expect packages/realm_dart/src/realm_dart.cpp "^RLM_API const char\\* realm_dart_library_version\\(\\) \\{ return \"$v\"; \\}\$"
+          expect packages/realm/ios/realm.podspec "^ *s\\.version += '$v'\$"
+          expect packages/realm/macos/realm.podspec "^ *s\\.version += '$v'\$"
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::Not every version stamp is $VERSION, refusing to publish."
+            exit 1
+          fi
+          echo "Every version stamp is $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the release and its tag do not exist yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          : "${VERSION:?the version check step reported no version}"
+          failed=0
+
+          # Drafts are listed as well: one left behind by an interrupted run
+          # has to be looked at by a person, not replaced.
+          if ! releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | [.tag_name, (if .draft then "draft" else "published" end), .html_url] | @tsv'); then
+            echo "::error::Could not list the releases of $GITHUB_REPOSITORY, refusing to publish."
+            exit 1
+          fi
+          while IFS=$'\t' read -r tag state url; do
+            if [ "$tag" = "$VERSION" ]; then
+              echo "::error::Release $VERSION already exists ($state): $url"
+              failed=1
+            fi
+          done <<< "$releases"
+
+          status=0
+          tag_ref=$(git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$VERSION") || status=$?
+          case "$status" in
+            2) ;; # no such tag
+            0)
+              echo "::error::Tag $VERSION already exists at ${tag_ref%%[[:space:]]*}"
+              failed=1
+              ;;
+            *)
+              echo "::error::Could not look up tag $VERSION in $GITHUB_REPOSITORY (git ls-remote exited with $status), refusing to publish."
+              exit 1
+              ;;
+          esac
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::This job never changes an existing release or tag. Bump the package version to publish new binaries."
+            exit 1
+          fi
+          echo "No release and no tag named $VERSION, publishing from $GITHUB_SHA"
 
       - name: Fetch combined Android binaries
         uses: actions/download-artifact@v4
@@ -114,8 +209,7 @@ jobs:
           path: binaries/linux
 
       # Asset names must match the archive names expected by
-      # `dart run realm install` (<os>.tar.gz) so the download URL in
-      # install_command.dart can later be repointed at this release.
+      # `dart run realm install` (<os>.tar.gz).
       - name: Pack release archives
         run: |
           # Entries must be bare relative paths (no leading ./) — the
@@ -126,18 +220,20 @@ jobs:
           sha256sum *.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create or update release
+      # One command and no --clobber: gh creates the release as a draft,
+      # uploads every asset and only then publishes it, which is also when
+      # GitHub creates the tag. If an upload or the publish call fails, gh
+      # deletes the draft it has just created, so a failed run never leaves a
+      # published release with assets missing.
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          # The release tag must equal the realm_dart package version:
-          # `dart run realm install` builds its download URL from it.
-          VERSION=$(sed -n 's/^version: *//p' packages/realm_dart/pubspec.yaml)
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" \
             --title "realm-dart-ais $VERSION native binaries" \
             --notes "Native binaries built from source by CI run ${{ github.run_id }} (commit ${{ github.sha }}). Android: arm64-v8a/armeabi-v7a/x86_64, iOS: realm_dart.xcframework (device+simulator), plus macOS universal and Linux x64." \
-            --target "${{ github.sha }}" || true
-          gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" --clobber \
+            --target "${{ github.sha }}" \
             android.tar.gz ios.tar.gz macos.tar.gz linux.tar.gz SHA256SUMS.txt
 
   # Dart jobs (no Windows or MacOS Arm job, see the notes at the top of `jobs`)
