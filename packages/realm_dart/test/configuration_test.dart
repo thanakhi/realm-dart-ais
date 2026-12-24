@@ -460,9 +460,11 @@ void main() {
     var config = Configuration.local([Dog.schema, Person.schema], maxNumberOfActiveVersions: 2);
 
     final realm = getRealm(config);
-    realm.freeze();
+    // A frozen Realm pins its version only while it is alive. freezeRealm keeps it referenced until the test ends;
+    // the result of a bare realm.freeze() is unreachable at once and may be finalized before the next write commits.
+    freezeRealm(realm);
     realm.write(() => realm.add(Dog("Foxi1")));
-    realm.freeze();
+    freezeRealm(realm);
     realm.write(() => realm.add(Dog("Foxi2")));
     expect(() => realm.write(() {}), throws<RealmException>("Number of active versions (3) in the Realm exceeded the limit of 2"));
   });
