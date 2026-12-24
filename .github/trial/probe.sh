@@ -59,23 +59,52 @@ if [ "$part" = single ]; then
   vgc_loop nocov 5
 fi
 
+full_loop() { # label n [vm flags...]   (runs the exact dart test command CI uses)
+  local label=$1 n=$2 pass=0 fail=0 other=0 i log code v; shift 2
+  for i in $(seq 1 "$n"); do
+    log="$out/$label-$i.log"
+    dart "$@" test --concurrency=1 --coverage=coverage/ --file-reporter=json:test-results.json --reporter=github >"$log" 2>&1
+    code=$?
+    v=$(verdict_of "$log" $code)
+    case "$v" in pass) pass=$((pass+1));; FAIL) fail=$((fail+1));; *) other=$((other+1));; esac
+    echo "PROBE-RUN $label #$i $v | $(grep -a 'tests passed' "$log" | tail -1) | $(grep -a -c '❌' "$log") failed-lines | $(grep -a -h '^PROBE observe' "$log" | tr '\n' ' ')"
+    grep -a "❌" "$log" | head -5
+    if grep -a -q '^\[ ' "$log"; then
+      # GC events (all isolates) around the window of the observed test, in log order
+      grep -a -n '^\[ \|PROBE-MARK\|PROBE observe' "$log" | grep -a -B8 -A4 'PROBE-MARK window-begin' | cut -c1-190 | sed "s/^/PROBE-VGC-LINE $label #$i /"
+    fi
+  done
+  echo "PROBE-SUMMARY $label runs=$n pass=$pass fail=$fail other=$other"
+}
+
 if [ "$part" = full ]; then
-  full_loop() { # label n
-    local label=$1 n=$2 pass=0 fail=0 other=0 i log code v
-    for i in $(seq 1 "$n"); do
-      log="$out/$label-$i.log"
-      dart test --concurrency=1 --coverage=coverage/ --file-reporter=json:test-results.json --reporter=github >"$log" 2>&1
-      code=$?
-      v=$(verdict_of "$log" $code)
-      case "$v" in pass) pass=$((pass+1));; FAIL) fail=$((fail+1));; *) other=$((other+1));; esac
-      echo "PROBE-RUN $label #$i $v | $(grep -a 'tests passed' "$log" | tail -1) | $(grep -a -c '❌' "$log") failed-lines"
-      grep -a "❌" "$log" | head -5
-    done
-    echo "PROBE-SUMMARY $label runs=$n pass=$pass fail=$fail other=$other"
-  }
   full_loop full-original 6
   sed -i 's/^    realm\.freeze();$/    freezeRealm(realm);/' test/configuration_test.dart
   git --no-pager diff -- test/configuration_test.dart
   full_loop full-fixed 6
+fi
+
+if [ "$part" = full-original ]; then
+  full_loop full-original "$N"
+fi
+
+if [ "$part" = full-fixed ]; then
+  sed -i 's/^    realm\.freeze();$/    freezeRealm(realm);/' test/configuration_test.dart
+  git --no-pager diff -- test/configuration_test.dart
+  full_loop full-fixed "$N"
+fi
+
+# The observe parts swap in the probe copy, so the real suite runs with the last
+# test reporting whether each frozen Realm was collected before the final write.
+if [ "$part" = full-observe ]; then
+  cp test/configuration_probe.dart test/configuration_test.dart
+  export PROBE_MODE=observe
+  full_loop full-observe "$N"
+fi
+
+if [ "$part" = full-observe-vgc ]; then
+  cp test/configuration_probe.dart test/configuration_test.dart
+  export PROBE_MODE=observe
+  full_loop full-observe-vgc "$N" --verbose_gc
 fi
 exit 0

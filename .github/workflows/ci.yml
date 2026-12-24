@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [single, full]
+        part: [full-original, full-fixed, full-observe, full-observe-vgc]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
