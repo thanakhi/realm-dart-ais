@@ -9,8 +9,9 @@ import 'realm_bindings.dart';
 
 const bugInTheSdkMessage = "This is likely a bug in the Realm SDK - please file an issue at https://github.com/realm/realm-dart/issues";
 
-// stamped into the library by the build system (see prepare-release.yml)
-const libraryVersion = '20.2.0';
+// Set by hand on every release, nothing stamps it. It must equal the package version in pubspec.yaml and the string
+// returned by realm_dart_library_version() in src/realm_dart.cpp, or loading the native library throws below.
+const libraryVersion = '20.2.1';
 
 final realmLib = () {
   final result = RealmLibrary(initRealm());

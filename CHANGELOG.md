@@ -12,6 +12,21 @@
 ### Internal
 * Using Core x.y.z.
 
+## 20.2.1 (2026-12-24)
+
+### Fixed
+* `dart run realm install` no longer fails when the directory it installs into is reached through a dangling symlink, which is the case when the package is used as a git dependency.
+
+### Compatibility
+* Realm Studio: 15.0.0 or later.
+* The SDK API and behavior are the same as in 20.2.0.
+* `dart run realm install` downloads the native binaries from this repository's [Releases](https://github.com/thanakhi/realm-dart-ais/releases) instead of `static.realm.io`. Binaries are published for Android, iOS, macOS and Linux, not for Windows.
+
+### Internal
+* The native binaries are built from source by this repository's CI.
+* Realm Core is built from the [`ais/20.0.1`](https://github.com/thanakhi/realm-core-ais/tree/ais/20.0.1) branch of this fork's Core repository: Core v20.0.1, changed only to download its prebuilt dependencies from that repository's own mirror.
+* Using Core 20.0.1.
+
 ## 20.2.0 (2025-09-24)
 
 ### Enhancements

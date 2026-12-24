@@ -3,7 +3,7 @@ description: >-
              Hosts the common code shared between realm, realm_dart and realm_generator packages.
              This package is part of the official Realm Flutter and Realm Dart SDKs.
 
-version: 20.2.0
+version: 20.2.1
 
 homepage: https://github.com/thanakhi/realm-dart-ais
 repository: https://github.com/thanakhi/realm-dart-ais

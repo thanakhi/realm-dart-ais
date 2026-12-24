@@ -77,10 +77,11 @@ RLM_API void realm_dart_invoke_unlock_callback(realm_userdata_t error, void* unl
     (*castFunc)(error);
 }
 
-// Stamped into the library by the build system (see prepare-release.yml)
+// The version is set by hand on every release, no workflow stamps it. It must equal libraryVersion in
+// lib/src/handles/native/realm_library.dart and the package version in pubspec.yaml.
 // Keep this method as it is written and do not format it.
-// We have a github workflow that looks for and replaces this string as it is written here.
-RLM_API const char* realm_dart_library_version() { return "20.2.0"; }
+// The release job in .github/workflows/ci.yml looks for this line as it is written here.
+RLM_API const char* realm_dart_library_version() { return "20.2.1"; }
 
 //for debugging only
 // RLM_API void realm_dart_gc() {
