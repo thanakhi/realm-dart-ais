@@ -179,11 +179,14 @@ it, and the publish job refuses to run unless all of them agree
 | `packages/realm/ios/realm.podspec` | 22 | `s.version` |
 | `packages/realm/macos/realm.podspec` | 39 | `s.version` |
 
-To check a bump, search for the old and the new version outside the changelog.
-The old one must give no line and the new one thirteen:
+To check a bump, search for the old and the new version from the repository
+root. Leave out the changelog and this file, which both name earlier versions.
+The old version must give no line and the new one thirteen. For the bump from
+20.2.0 to 20.2.1:
 
 ```bash
-git grep -n -F '20.2.1' -- . ':!CHANGELOG.md'
+git grep -n -F '20.2.0' -- . ':!CHANGELOG.md' ':!FORK.md'
+git grep -n -F '20.2.1' -- . ':!CHANGELOG.md' ':!FORK.md'
 ```
 
 In `CHANGELOG.md`, add a `## <version> (<date>)` section below the
@@ -444,9 +447,9 @@ jobs to `macos-15` and pinned the simulator.
 
 ## Tracking upstream
 
-The SDK. `realm/realm-dart` was last pushed to on 2025-10-23. This fork's
-`community` is upstream's `community` plus 26 commits and is behind by none. To
-check:
+The SDK. `realm/realm-dart` was last pushed to on 2025-10-23. At tag `20.2.1`
+this fork's `community` was upstream's `community` plus 26 commits and behind
+by none. To read the current numbers:
 
 ```bash
 gh api repos/realm/realm-dart/compare/community...thanakhi:realm-dart-ais:community --jq '{ahead_by, behind_by}'
