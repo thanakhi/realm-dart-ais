@@ -8,6 +8,7 @@
 > - Realm Core is built from [thanakhi/realm-core-ais](https://github.com/thanakhi/realm-core-ais), branch
 >   [`ais/20.0.1`](https://github.com/thanakhi/realm-core-ais/tree/ais/20.0.1), which downloads its prebuilt
 >   dependencies from that fork's own mirror.
+> - How the fork is maintained is described in [FORK.md](https://github.com/thanakhi/realm-dart-ais/blob/community/FORK.md).
 
 > [!WARNING]
 > We announced the deprecation of Atlas Device Sync + Realm SDKs in September 2024. For more information please see:
